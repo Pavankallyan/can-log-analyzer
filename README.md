@@ -32,7 +32,5 @@ python -m pytest -q
 
 ## Roadmap
 
-- DBC signal decoding
-- CAN FD frame support
-- CSV and HTML reports
-- Error-frame classification
+Built slowly over 18 days, one real tested increment per day.
+See [docs/ROADMAP.md](docs/ROADMAP.md).
