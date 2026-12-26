@@ -1,0 +1,38 @@
+# CAN Log Analyzer
+
+A small Python tool for automotive testing work. It parses candump-style
+classic CAN logs, summarizes frame counts by CAN ID, measures log duration,
+and flags unusually large timing gaps for a repeated ID.
+
+## Why
+
+Vehicle network validation often starts with a log file. Before opening a
+heavy tool, it helps to answer simple questions quickly: which IDs appeared,
+how often, and did any expected message stop arriving?
+
+## Usage
+
+```bash
+python -m pip install -e .
+can-log-analyzer examples/sample.log
+```
+
+Example input:
+
+```text
+(1700000000.000000) can0 123#11223344
+(1700000000.100000) can0 123#11223345
+```
+
+## Tests
+
+```bash
+python -m pytest -q
+```
+
+## Roadmap
+
+- DBC signal decoding
+- CAN FD frame support
+- CSV and HTML reports
+- Error-frame classification
