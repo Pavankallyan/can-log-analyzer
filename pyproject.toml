@@ -1,0 +1,14 @@
+[build-system]
+requires=["setuptools>=68"]
+build-backend="setuptools.build_meta"
+[project]
+name="can-log-analyzer"
+version="0.1.0"
+description="Parse candump CAN logs and summarize frame timing and gaps"
+readme="README.md"
+requires-python=">=3.10"
+license={text="MIT"}
+[project.scripts]
+can-log-analyzer="can_log_analyzer.cli:main"
+[tool.setuptools.packages.find]
+where=["src"]
