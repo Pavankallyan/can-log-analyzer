@@ -1,8 +1,14 @@
 # CAN Log Analyzer
 
 A small Python tool for automotive testing work. It parses candump-style
-classic CAN logs, summarizes frame counts by CAN ID, measures log duration,
-and flags unusually large timing gaps for a repeated ID.
+classic CAN and CAN FD logs, summarizes frame counts by CAN ID, measures
+log duration, and flags unusually large timing gaps for a repeated ID.
+
+CAN FD frames use the candump `ID##flags+data` form, where the flags digit
+carries BRS and ESI. Payloads up to 64 bytes are accepted, and only the
+valid CAN FD lengths (0-8, 12, 16, 20, 24, 32, 48, 64 bytes) pass. The
+summary reports classic vs FD frame counts and the largest payload seen.
+See `examples/canfd.log`.
 
 ## Why
 

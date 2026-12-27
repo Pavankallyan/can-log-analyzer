@@ -14,3 +14,56 @@ def test_invalid_line():
     try: parse_line("bad")
     except ValueError: pass
     else: raise AssertionError
+
+def test_parse_can_fd_frame_with_brs():
+    # 12-byte FD payload; flags digit 1 = BRS set, ESI clear.
+    f = parse_line("(1.0) can0 123##1" + "AB" * 12)
+    assert f.is_fd and f.brs and not f.esi
+    assert f.dlc == 12 and f.dlc_code == 9
+    assert f.data == bytes.fromhex("AB" * 12)
+
+def test_parse_can_fd_max_payload():
+    f = parse_line("(1.0) can0 456##0" + "00" * 64)
+    assert f.is_fd and not f.brs and f.dlc == 64 and f.dlc_code == 15
+
+def test_parse_can_fd_extended_id_and_esi():
+    # flags digit 3 = BRS + ESI on a 29-bit extended ID.
+    f = parse_line("(1.0) can1 18FF50E5##3" + "11" * 16)
+    assert f.is_fd and f.extended and f.brs and f.esi and f.dlc_code == 10
+
+def test_can_fd_invalid_payload_length():
+    # 9 and 10 bytes are not valid CAN FD lengths on the bus.
+    for n in (9, 10, 40):
+        try:
+            parse_line("(1.0) can0 123##1" + "00" * n)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"{n}-byte FD payload should be rejected")
+
+def test_can_fd_payload_over_64_bytes():
+    try:
+        parse_line("(1.0) can0 123##1" + "00" * 65)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError
+
+def test_classic_frame_over_8_bytes_still_rejected():
+    try:
+        parse_line("(1.0) can0 123#" + "00" * 9)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError
+
+def test_summary_counts_classic_and_fd():
+    text = "\n".join([
+        "(0.0) can0 123#11223344",
+        "(0.1) can0 123##1" + "AB" * 32,
+        "(0.2) can0 456#AABB",
+    ])
+    s = summarize(parse_log(text))
+    assert s["frames"] == 3
+    assert s["classic_frames"] == 2 and s["fd_frames"] == 1
+    assert s["max_payload_bytes"] == 32

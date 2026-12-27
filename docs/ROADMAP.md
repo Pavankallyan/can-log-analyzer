@@ -5,7 +5,7 @@ built slowly with one real, tested increment per day. No filler commits.
 
 ## Week 1: Core CAN analysis
 - Day 1: candump parser, timing summary, CLI, tests (done Dec 26, 2026)
-- Day 2: CAN FD frame support (up to 64 bytes) + tests
+- Day 2: CAN FD frame support (up to 64 bytes) + tests (done Dec 27, 2026)
 - Day 3: Error frame and remote frame handling + tests
 - Day 4: Per-ID statistics: period mean/min/max, jitter, bus load estimate
 - Day 5: CSV report export + tests
