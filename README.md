@@ -10,6 +10,16 @@ valid CAN FD lengths (0-8, 12, 16, 20, 24, 32, 48, 64 bytes) pass. The
 summary reports classic vs FD frame counts and the largest payload seen.
 See `examples/canfd.log`.
 
+Remote frames (`123#R8`) request a data frame and carry no payload, so the
+number after `R` is the requested length. Error frames are SocketCAN
+diagnostics written with the `0x20000000` flag in the ID field; the low ID
+bits are an error-class mask (bus-off, no-ACK, controller, protocol and so
+on) and the 8 data bytes carry detail such as controller state and the TX
+and RX error counters. The summary counts remote and error frames apart
+from data frames, breaks error frames down by class, and keeps them out of
+the ID counts and gap detection, so a stream of remote requests cannot hide
+a data frame that stopped arriving. See `examples/error-remote.log`.
+
 ## Why
 
 Vehicle network validation often starts with a log file. Before opening a

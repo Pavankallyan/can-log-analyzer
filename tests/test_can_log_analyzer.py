@@ -67,3 +67,84 @@ def test_summary_counts_classic_and_fd():
     assert s["frames"] == 3
     assert s["classic_frames"] == 2 and s["fd_frames"] == 1
     assert s["max_payload_bytes"] == 32
+
+def test_parse_remote_frame_with_requested_length():
+    f = parse_line("(1.0) can0 123#R8")
+    assert f.is_remote and f.frame_type == "remote"
+    assert f.can_id == 0x123 and f.data == b""
+    assert f.requested_length == 8 and f.dlc == 8 and f.dlc_code == 8
+
+def test_parse_remote_frame_without_length():
+    f = parse_line("(1.0) can0 123#R")
+    assert f.is_remote and f.requested_length == 0 and f.dlc == 0
+
+def test_parse_remote_extended_frame():
+    f = parse_line("(1.0) can1 18FF50E5#R4")
+    assert f.is_remote and f.extended and f.requested_length == 4
+
+def test_remote_frame_invalid_forms_rejected():
+    # Requested length is 0-8, a remote frame has no payload, and
+    # CAN FD has no remote frames.
+    for line in ("(1.0) can0 123#R9", "(1.0) can0 123#R8FF",
+                 "(1.0) can0 123##1R8"):
+        try:
+            parse_line(line)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"{line} should be rejected")
+
+def test_parse_error_frame_bus_off():
+    # CAN_ERR_FLAG | CAN_ERR_BUSOFF, TX error counter 0xFF in data[6].
+    f = parse_line("(1.0) can0 20000040#000000000000FF00")
+    assert f.is_error and f.frame_type == "error" and not f.extended
+    assert f.error_mask == 0x40 and f.error_classes == ("bus_off",)
+    assert f.tx_error_counter == 0xFF and f.rx_error_counter == 0
+
+def test_parse_error_frame_controller_warning():
+    # Controller class, data[1] = RX warning, counters in data[6]/data[7].
+    f = parse_line("(1.0) can0 20000004#0004000000002060")
+    assert f.error_classes == ("controller",)
+    assert f.controller_states == ("rx_warning",)
+    assert f.tx_error_counter == 0x20 and f.rx_error_counter == 0x60
+
+def test_parse_error_frame_multiple_classes():
+    # No-ACK and bus-error reported in one frame: mask 0x20 | 0x80.
+    f = parse_line("(1.0) can0 200000A0#0000000000000000")
+    assert f.error_classes == ("no_ack", "bus_error")
+
+def test_error_frame_invalid_forms_rejected():
+    # Error frames carry exactly 8 detail bytes and are never remote or FD.
+    for line in ("(1.0) can0 20000004#0004", "(1.0) can0 20000004#R8",
+                 "(1.0) can0 20000004##1" + "00" * 8):
+        try:
+            parse_line(line)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"{line} should be rejected")
+
+def test_summary_counts_remote_and_error_separately():
+    text = "\n".join([
+        "(0.0) can0 123#11223344",
+        "(0.1) can0 456#R8",
+        "(0.2) can0 20000040#000000000000FF00",
+        "(0.3) can0 20000100#0000000000000000",
+    ])
+    s = summarize(parse_log(text))
+    assert s["frames"] == 4 and s["data_frames"] == 1
+    assert s["classic_frames"] == 1 and s["fd_frames"] == 0
+    assert s["remote_frames"] == 1 and s["error_frames"] == 2
+    assert s["error_classes"] == {"bus_off": 1, "restarted": 1}
+    # The error mask is not a CAN ID and its 8 detail bytes are not payload.
+    assert s["ids"] == {"0x123": 1} and s["unique_ids"] == 1
+    assert s["remote_ids"] == {"0x456": 1}
+    assert s["max_payload_bytes"] == 4
+
+def test_remote_requests_do_not_hide_a_data_gap():
+    # Data for 0x123 stops after 0.2 while remote requests keep coming;
+    # the gap must still be reported from the data frames alone.
+    lines = [f"({t:.1f}) can0 123#00" for t in (0, .1, .2, 1.0, 1.1)]
+    lines += [f"({t:.1f}) can0 123#R1" for t in (.3, .4, .5, .6, .7, .8, .9)]
+    s = summarize(parse_log("\n".join(lines)))
+    assert len(s["gaps"]) == 1 and s["remote_frames"] == 7
