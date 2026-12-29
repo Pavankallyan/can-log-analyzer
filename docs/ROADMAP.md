@@ -7,7 +7,7 @@ built slowly with one real, tested increment per day. No filler commits.
 - Day 1: candump parser, timing summary, CLI, tests (done Dec 26, 2026)
 - Day 2: CAN FD frame support (up to 64 bytes) + tests (done Dec 27, 2026)
 - Day 3: Error frame and remote frame handling + tests (done Dec 28, 2026)
-- Day 4: Per-ID statistics: period mean/min/max, jitter, bus load estimate
+- Day 4: Per-ID statistics: period mean/min/max, jitter, bus load estimate (done Dec 29, 2026)
 - Day 5: CSV report export + tests
 - Day 6: HTML report with ID table and gap highlights
 - Day 7: Sample logs: normal drive, missing message, burst traffic

@@ -20,6 +20,17 @@ from data frames, breaks error frames down by class, and keeps them out of
 the ID counts and gap detection, so a stream of remote requests cannot hide
 a data frame that stopped arriving. See `examples/error-remote.log`.
 
+For each data ID the summary also reports period statistics: mean, min and
+max period, period range, and jitter (the standard deviation of the
+periods). It estimates bus load from frame sizes: a classic standard-ID
+frame counts as 47 + 8*DLC bits before bit stuffing, an extended ID adds
+20 bits, a remote frame counts 47 bits with no data field, CAN FD uses a
+54/58-bit overhead depending on payload size, and error frames count
+nothing because they are not transmitted. Bit stuffing is not counted and
+FD frames are charged at the nominal bitrate, so the load is an estimate.
+The assumed bitrate defaults to 500 kbit/s and can be set with
+`--bitrate`.
+
 ## Why
 
 Vehicle network validation often starts with a log file. Before opening a

@@ -148,3 +148,76 @@ def test_remote_requests_do_not_hide_a_data_gap():
     lines += [f"({t:.1f}) can0 123#R1" for t in (.3, .4, .5, .6, .7, .8, .9)]
     s = summarize(parse_log("\n".join(lines)))
     assert len(s["gaps"]) == 1 and s["remote_frames"] == 7
+
+def test_per_id_period_stats_and_jitter():
+    # 0x123 every 100 ms with one 120 ms period; 0x456 seen once.
+    lines = [f"({t:.3f}) can0 123#11223344" for t in (0, .1, .2, .32)]
+    lines.append("(0.05) can0 456#AABB")
+    s = summarize(parse_log("\n".join(lines)))
+    st = s["id_stats"]["0x123"]
+    assert st["count"] == 4 and st["first_s"] == 0 and st["last_s"] == 0.32
+    assert st["period_mean_s"] == 0.106667
+    assert st["period_min_s"] == 0.1 and st["period_max_s"] == 0.12
+    assert st["period_range_s"] == 0.02
+    # Population stdev of [0.1, 0.1, 0.12].
+    assert abs(st["jitter_s"] - 0.009428) < 1e-6
+    single = s["id_stats"]["0x456"]
+    assert single["count"] == 1
+    assert single["period_mean_s"] is None and single["jitter_s"] is None
+
+def test_gap_flagged_with_only_two_periods():
+    # Regression: deltas [0.1, 0.9]; the old upper-median typical period
+    # was the 0.9 s gap itself, so the gap was never flagged.
+    text = "\n".join(f"({t:.1f}) can0 123#00" for t in (0, .1, 1.0))
+    s = summarize(parse_log(text))
+    assert len(s["gaps"]) == 1
+    assert s["gaps"][0]["gap_s"] == 0.9 and s["gaps"][0]["typical_s"] == 0.1
+
+def test_frame_bits_model():
+    from can_log_analyzer import frame_bits
+    assert frame_bits(parse_line("(0.0) can0 123#11223344")) == 47 + 32
+    assert frame_bits(parse_line("(0.0) can0 18FF50E5#0102")) == 67 + 16
+    # Remote frames occupy the bus but carry no data field.
+    assert frame_bits(parse_line("(0.0) can0 123#R8")) == 47
+    # FD: 54-bit overhead up to 16 bytes, 58 above (longer CRC).
+    assert frame_bits(parse_line("(0.0) can0 123##1" + "AB" * 12)) == 54 + 96
+    assert frame_bits(parse_line("(0.0) can0 123##1" + "AB" * 32)) == 58 + 256
+    # SocketCAN error frames are not transmitted.
+    assert frame_bits(parse_line("(0.0) can0 20000040#000000000000FF00")) == 0
+
+def test_bus_load_estimate():
+    # 11 frames of 4 data bytes, one every 100 ms over 1 s at 500 kbit/s:
+    # 11 * 79 bits / (1 s * 500000) = 0.1738 %.
+    text = "\n".join(f"({t / 10:.1f}) can0 123#11223344" for t in range(11))
+    s = summarize(parse_log(text))
+    assert s["assumed_bitrate"] == 500000
+    assert s["estimated_bus_bits"] == 11 * 79
+    assert s["bus_load_percent"] == 0.1738
+    assert s["id_stats"]["0x123"]["bus_load_percent"] == 0.1738
+    # Halving the assumed bitrate doubles the load.
+    s2 = summarize(parse_log(text), bitrate=250000)
+    assert s2["bus_load_percent"] == 0.3476
+
+def test_bus_load_counts_remote_but_not_error_frames():
+    text = "\n".join([
+        "(0.0) can0 123#11223344",
+        "(0.5) can0 456#R8",
+        "(1.0) can0 20000040#000000000000FF00",
+    ])
+    s = summarize(parse_log(text))
+    assert s["estimated_bus_bits"] == 79 + 47
+    # Per-ID load covers data frames only; remote load is in the total.
+    assert s["id_stats"]["0x123"]["estimated_bits"] == 79
+
+def test_bus_load_undefined_for_zero_duration():
+    s = summarize(parse_log("(1.0) can0 123#00"))
+    assert s["bus_load_percent"] is None
+    assert s["id_stats"]["0x123"]["bus_load_percent"] is None
+
+def test_invalid_bitrate_rejected():
+    try:
+        summarize(parse_log("(1.0) can0 123#00"), bitrate=0)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError
