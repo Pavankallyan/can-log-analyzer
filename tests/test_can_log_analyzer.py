@@ -221,3 +221,101 @@ def test_invalid_bitrate_rejected():
         pass
     else:
         raise AssertionError
+
+def test_summary_csv_per_id_rows():
+    import csv, io
+    from can_log_analyzer import summary_to_csv
+    lines = [f"({t:.3f}) can0 123#11223344" for t in (0, .1, .2, 1.0)]
+    lines.append("(0.05) can0 456#AABB")
+    text = summary_to_csv(summarize(parse_log("\n".join(lines))))
+    assert "\r" not in text and text.endswith("\n")
+    rows = list(csv.DictReader(io.StringIO(text)))
+    assert [r["can_id"] for r in rows] == ["0x123", "0x456"]
+    r = rows[0]
+    assert r["count"] == "4" and r["first_s"] == "0.0" and r["last_s"] == "1.0"
+    assert r["period_mean_s"] == "0.333333"
+    assert r["period_min_s"] == "0.1" and r["period_max_s"] == "0.8"
+    assert r["period_range_s"] == "0.7"
+    # Ideal jitter is 0.33; float timestamps shift it in the 5th decimal.
+    assert abs(float(r["jitter_s"]) - 0.33) < 1e-4
+    # The 0.8 s period after a 0.1 s typical period is one flagged gap.
+    assert r["gap_count"] == "1"
+    assert r["estimated_bits"] == "316" and r["bus_load_percent"] == "0.0632"
+    # An ID seen once has no period statistics: empty cells, not "None".
+    single = rows[1]
+    assert single["count"] == "1" and single["gap_count"] == "0"
+    for column in ("period_mean_s", "period_min_s", "period_max_s",
+                   "period_range_s", "jitter_s"):
+        assert single[column] == ""
+    assert "None" not in text
+
+def test_summary_csv_sorted_by_numeric_id_and_empty_log():
+    from can_log_analyzer import summary_to_csv
+    # Lexically "0x1000" < "0x456"; numerically 0x456 comes first.
+    summary = {"id_stats": {"0x1000": {"count": 1}, "0x456": {"count": 2}},
+               "gaps": []}
+    lines = summary_to_csv(summary).splitlines()
+    assert lines[0].startswith("can_id,count,first_s,last_s,")
+    assert [line.split(",")[0] for line in lines[1:]] == ["0x456", "0x1000"]
+    # An empty log exports just the header row.
+    assert summary_to_csv(summarize([])).splitlines() == [lines[0]]
+
+def test_frames_csv_all_frame_types():
+    import csv, io
+    from can_log_analyzer import frames_to_csv
+    text = "\n".join([
+        "(0.0) can0 123#11223344",
+        "(0.1) can0 123##1" + "AB" * 12,
+        "(0.2) can1 18FF50E5#R4",
+        "(0.3) can0 20000004#0004000000002060",
+        "(0.4) can0 200000A0#0000000000000000",
+    ])
+    out = frames_to_csv(parse_log(text))
+    assert "\r" not in out and out.endswith("\n")
+    rows = list(csv.DictReader(io.StringIO(out)))
+    assert [r["frame_type"] for r in rows] == [
+        "classic", "fd", "remote", "error", "error"]
+    classic, fd, remote, error, multi = rows
+    assert classic["timestamp"] == "0.000000" and classic["channel"] == "can0"
+    assert classic["can_id"] == "0x123" and classic["extended"] == "false"
+    assert classic["dlc"] == "4" and classic["data_hex"] == "11223344"
+    assert classic["requested_length"] == "" and classic["error_classes"] == ""
+    assert fd["is_fd"] == "true" and fd["brs"] == "true" and fd["esi"] == "false"
+    assert fd["dlc"] == "12" and fd["data_hex"] == "AB" * 12
+    assert remote["can_id"] == "0x18ff50e5" and remote["extended"] == "true"
+    assert remote["is_remote"] == "true" and remote["requested_length"] == "4"
+    assert remote["dlc"] == "4" and remote["data_hex"] == ""
+    # An error frame has no CAN ID; its mask decodes to classes instead.
+    assert error["can_id"] == "" and error["error_classes"] == "controller"
+    assert error["controller_states"] == "rx_warning"
+    assert error["tx_error_counter"] == "32" and error["rx_error_counter"] == "96"
+    assert error["dlc"] == "8" and error["data_hex"] == "0004000000002060"
+    # Several classes in one frame join with ";" inside a single cell.
+    assert multi["error_classes"] == "no_ack;bus_error"
+
+def test_frames_csv_empty_log_is_header_only():
+    from can_log_analyzer import frames_to_csv
+    lines = frames_to_csv([]).splitlines()
+    assert len(lines) == 1 and lines[0].startswith("timestamp,channel,can_id,")
+
+def test_cli_csv_formats_and_json_default():
+    import contextlib, io, json, tempfile, os
+    from can_log_analyzer.cli import main
+    log = "(0.0) can0 123#11223344\n(0.1) can0 123#11223345\n"
+    with tempfile.NamedTemporaryFile(
+            "w", suffix=".log", delete=False) as f:
+        f.write(log)
+        path = f.name
+    try:
+        for fmt, header in (("csv", "can_id,count,"),
+                            ("frames-csv", "timestamp,channel,")):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                assert main([path, "--format", fmt]) == 0
+            assert out.getvalue().splitlines()[0].startswith(header)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            assert main([path]) == 0
+        assert json.loads(out.getvalue())["frames"] == 2
+    finally:
+        os.unlink(path)

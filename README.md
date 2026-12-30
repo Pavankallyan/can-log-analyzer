@@ -31,6 +31,18 @@ FD frames are charged at the nominal bitrate, so the load is an estimate.
 The assumed bitrate defaults to 500 kbit/s and can be set with
 `--bitrate`.
 
+Reports export to CSV for spreadsheet work. `--format csv` writes one row
+per data CAN ID (count, first/last time, period statistics, jitter, number
+of flagged gaps, estimated bits and bus load), sorted by numeric ID.
+`--format frames-csv` writes one row per frame in log order, covering
+classic, CAN FD, remote and error frames; an error frame has no CAN ID, so
+that cell is empty and its decoded error classes and controller states are
+in their own columns, joined with `;`. Statistics that do not exist yet,
+such as period values for an ID seen once, are empty cells rather than
+`None`. The same exports are available from Python as `summary_to_csv()`
+and `frames_to_csv()`. Without `--format`, the JSON summary is printed as
+before.
+
 ## Why
 
 Vehicle network validation often starts with a log file. Before opening a
@@ -42,6 +54,8 @@ how often, and did any expected message stop arriving?
 ```bash
 python -m pip install -e .
 can-log-analyzer examples/sample.log
+can-log-analyzer examples/sample.log --format csv > report.csv
+can-log-analyzer examples/sample.log --format frames-csv > frames.csv
 ```
 
 Example input:
