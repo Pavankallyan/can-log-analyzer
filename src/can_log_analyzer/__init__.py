@@ -1,7 +1,7 @@
 """CAN log analyzer."""
 from .parser import ERROR_CLASSES, CanFrame, parse_line, parse_log
 from .analysis import DEFAULT_BITRATE, frame_bits, summarize
-from .report import frames_to_csv, summary_to_csv
+from .report import frames_to_csv, summary_to_csv, summary_to_html
 __all__ = [
     "CanFrame",
     "DEFAULT_BITRATE",
@@ -12,4 +12,5 @@ __all__ = [
     "parse_log",
     "summarize",
     "summary_to_csv",
+    "summary_to_html",
 ]

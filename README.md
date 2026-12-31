@@ -43,6 +43,15 @@ such as period values for an ID seen once, are empty cells rather than
 and `frames_to_csv()`. Without `--format`, the JSON summary is printed as
 before.
 
+`--format html` writes one standalone HTML report page (inline CSS, no
+JavaScript, no external assets) that can be mailed or archived as-is. It
+shows an overview (frame-type counts, duration, bus-load estimate), the
+per-ID statistics table sorted by numeric ID, and a timing-gaps section
+listing each flagged gap with its length as a multiple of the typical
+period. Rows for IDs with flagged gaps are highlighted, and error-class
+and remote-request sections appear when the log contains those frames.
+Missing statistics read `n/a`. From Python this is `summary_to_html()`.
+
 ## Why
 
 Vehicle network validation often starts with a log file. Before opening a
@@ -56,6 +65,7 @@ python -m pip install -e .
 can-log-analyzer examples/sample.log
 can-log-analyzer examples/sample.log --format csv > report.csv
 can-log-analyzer examples/sample.log --format frames-csv > frames.csv
+can-log-analyzer examples/sample.log --format html > report.html
 ```
 
 Example input:

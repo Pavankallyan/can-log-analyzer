@@ -319,3 +319,81 @@ def test_cli_csv_formats_and_json_default():
         assert json.loads(out.getvalue())["frames"] == 2
     finally:
         os.unlink(path)
+
+def test_html_report_id_table_and_gap_highlight():
+    from can_log_analyzer import summary_to_html
+    lines = [f"({t:.3f}) can0 123#11223344" for t in (0, .1, .2, 1.0)]
+    lines.append("(0.05) can0 456#AABB")
+    page = summary_to_html(summarize(parse_log("\n".join(lines))))
+    assert page.startswith("<!DOCTYPE html>") and page.endswith("</html>\n")
+    # Standalone: inline CSS only, no scripts or external assets.
+    assert "<style>" in page and "<script" not in page
+    assert "http://" not in page and "https://" not in page
+    # Both IDs are in the table, sorted by numeric ID.
+    assert page.index("<td>0x123</td>") < page.index("<td>0x456</td>")
+    # The 0x123 row is highlighted for its one flagged gap (0.8 s after a
+    # 0.1 s typical period, following the 3rd occurrence); 0x456 is not.
+    assert '<tr class="has-gap"><td>0x123</td>' in page
+    assert page.count('class="has-gap"') == 1
+    assert '<td class="gap-count">1</td>' in page
+    assert "<td>0x123</td><td>3</td><td>0.8</td><td>0.1</td><td>8.0</td>" in page
+    assert "Flagged timing gaps</td><td>1</td>" in page
+
+def test_html_report_escapes_title_and_text():
+    from can_log_analyzer import summary_to_html
+    page = summary_to_html(
+        summarize(parse_log("(0.0) can0 123#00")),
+        title='<script>alert("x")</script> & drive.log',
+    )
+    assert "<script>" not in page
+    assert "&lt;script&gt;" in page and "&amp; drive.log" in page
+
+def test_html_report_empty_and_single_frame_logs():
+    from can_log_analyzer import summary_to_html
+    empty = summary_to_html(summarize([]))
+    assert "No data frames in this log." in empty
+    assert "No timing gaps flagged" in empty
+    # A single frame has no period statistics and no bus load: n/a cells,
+    # never the text None.
+    single = summary_to_html(summarize(parse_log("(1.0) can0 123#00")))
+    assert "n/a" in single and "None" not in single
+    assert 'class="has-gap"' not in single
+
+def test_html_report_error_and_remote_sections():
+    from can_log_analyzer import summary_to_html
+    text = "\n".join([
+        "(0.0) can0 123#11223344",
+        "(0.1) can0 456#R8",
+        "(0.2) can0 20000040#000000000000FF00",
+        "(0.3) can0 200000A0#0000000000000000",
+    ])
+    page = summary_to_html(summarize(parse_log(text)))
+    assert "<h2>Error classes</h2>" in page
+    assert "<td>bus_off</td><td>1</td>" in page
+    assert "<td>no_ack</td><td>1</td>" in page
+    assert "<h2>Remote frame requests</h2>" in page
+    assert "<td>0x456</td><td>1</td>" in page
+    # A plain data log gets neither section.
+    plain = summary_to_html(summarize(parse_log("(0.0) can0 123#00")))
+    assert "Error classes" not in plain
+    assert "Remote frame requests" not in plain
+
+def test_cli_html_format():
+    import contextlib, io, tempfile, os
+    from can_log_analyzer.cli import main
+    log = "(0.0) can0 123#11223344\n(0.1) can0 123#11223345\n"
+    with tempfile.NamedTemporaryFile(
+            "w", suffix=".log", delete=False) as f:
+        f.write(log)
+        path = f.name
+    try:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            assert main([path, "--format", "html"]) == 0
+        page = out.getvalue()
+        assert page.startswith("<!DOCTYPE html>")
+        # The report title carries the log file name.
+        assert f"CAN Log Report: {os.path.basename(path)}" in page
+        assert "<td>0x123</td>" in page
+    finally:
+        os.unlink(path)

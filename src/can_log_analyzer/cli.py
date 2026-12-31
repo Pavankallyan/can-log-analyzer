@@ -4,7 +4,7 @@ from pathlib import Path
 
 from .analysis import DEFAULT_BITRATE, summarize
 from .parser import parse_log
-from .report import frames_to_csv, summary_to_csv
+from .report import frames_to_csv, summary_to_csv, summary_to_html
 
 
 def main(argv=None):
@@ -19,15 +19,19 @@ def main(argv=None):
     )
     p.add_argument(
         "--format",
-        choices=("json", "csv", "frames-csv"),
+        choices=("json", "csv", "frames-csv", "html"),
         default="json",
         help="Output format: json summary (default), csv per-ID report, "
-        "or frames-csv with one row per frame",
+        "frames-csv with one row per frame, or a standalone html report",
     )
     args = p.parse_args(argv)
     frames = parse_log(Path(args.log).read_text())
     if args.format == "frames-csv":
         print(frames_to_csv(frames), end="")
+    elif args.format == "html":
+        summary = summarize(frames, bitrate=args.bitrate)
+        title = f"CAN Log Report: {Path(args.log).name}"
+        print(summary_to_html(summary, title=title), end="")
     elif args.format == "csv":
         summary = summarize(frames, bitrate=args.bitrate)
         print(summary_to_csv(summary), end="")
