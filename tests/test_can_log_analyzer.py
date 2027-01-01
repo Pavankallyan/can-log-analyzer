@@ -397,3 +397,66 @@ def test_cli_html_format():
         assert "<td>0x123</td>" in page
     finally:
         os.unlink(path)
+
+def _sample_summary(name):
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "examples" / name
+    return summarize(parse_log(path.read_text()))
+
+def test_sample_logs_match_generator():
+    # The committed logs are generated, not hand-edited: regenerating
+    # must reproduce them byte for byte, and timestamps must not go
+    # backwards within a log.
+    import importlib.util
+    from pathlib import Path
+    examples = Path(__file__).resolve().parents[1] / "examples"
+    spec = importlib.util.spec_from_file_location(
+        "generate_sample_logs", examples / "generate_sample_logs.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for name, build in module.SAMPLE_LOGS.items():
+        text = (examples / name).read_text()
+        assert text == build()
+        frames = parse_log(text)
+        stamps = [f.timestamp for f in frames]
+        assert stamps == sorted(stamps)
+        assert all(f.frame_type == "classic" for f in frames)
+
+def test_normal_drive_sample_log():
+    s = _sample_summary("normal-drive.log")
+    assert s["frames"] == 37 and s["duration_s"] == 2.0
+    assert s["ids"] == {"0x100": 21, "0x200": 11, "0x300": 5}
+    assert s["gaps"] == []
+    # Each ID is exactly periodic: 100 / 200 / 500 ms, zero jitter.
+    for can_id, period in (("0x100", 0.1), ("0x200", 0.2), ("0x300", 0.5)):
+        st = s["id_stats"][can_id]
+        assert st["period_mean_s"] == period
+        assert st["period_min_s"] == st["period_max_s"] == period
+        assert st["jitter_s"] == 0.0
+    assert s["bus_load_percent"] == 0.3515
+
+def test_missing_message_sample_log():
+    s = _sample_summary("missing-message.log")
+    assert s["frames"] == 28 and s["duration_s"] == 2.0
+    # 0x100 drops 9 of its 21 frames; the other IDs are unaffected.
+    assert s["ids"] == {"0x100": 12, "0x200": 11, "0x300": 5}
+    # One flagged gap: 1.0 s where 0.1 s is typical, after the 6th
+    # occurrence of 0x100 (the frame at 0.5 s).
+    assert s["gaps"] == [{"can_id": "0x100", "after_index": 5,
+                          "gap_s": 1.0, "typical_s": 0.1}]
+    assert s["id_stats"]["0x100"]["period_max_s"] == 1.0
+    assert s["id_stats"]["0x200"]["jitter_s"] == 0.0
+
+def test_burst_traffic_sample_log():
+    s = _sample_summary("burst-traffic.log")
+    assert s["frames"] == 211 and s["duration_s"] == 0.5
+    assert s["ids"] == {"0x100": 6, "0x200": 3, "0x300": 2, "0x400": 200}
+    burst = s["id_stats"]["0x400"]
+    assert burst["period_mean_s"] == 0.001 and burst["jitter_s"] == 0.0
+    # A regular burst is not a timing gap, but it dominates bus load:
+    # 9.2916 % overall against 0.3515 % for the normal-drive log.
+    assert s["gaps"] == []
+    assert s["bus_load_percent"] == 9.2916
+    assert burst["bus_load_percent"] == 8.88
+    normal = _sample_summary("normal-drive.log")
+    assert s["bus_load_percent"] > 10 * normal["bus_load_percent"]

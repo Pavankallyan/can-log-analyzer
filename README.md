@@ -52,6 +52,19 @@ period. Rows for IDs with flagged gaps are highlighted, and error-class
 and remote-request sections appear when the log contains those frames.
 Missing statistics read `n/a`. From Python this is `summary_to_html()`.
 
+Three synthetic sample logs cover the common validation scenarios,
+all sharing baseline IDs `0x100` (100 ms), `0x200` (200 ms) and
+`0x300` (500 ms): `examples/normal-drive.log` is 2 s of clean
+periodic traffic with no gaps and 0.3515 % estimated bus load;
+`examples/missing-message.log` drops `0x100` from 0.6 s to 1.4 s,
+which the analyzer flags as one 1.0 s gap against a 0.1 s typical
+period; `examples/burst-traffic.log` adds `0x400` every 1 ms for
+200 frames, lifting the estimated load to 9.2916 % with no gaps,
+because a regular burst is busy, not late. The logs are generated
+deterministically by `examples/generate_sample_logs.py` and the
+tests pin them to the generator. See
+[examples/README.md](examples/README.md).
+
 ## Why
 
 Vehicle network validation often starts with a log file. Before opening a

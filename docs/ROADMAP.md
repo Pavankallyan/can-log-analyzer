@@ -10,7 +10,7 @@ built slowly with one real, tested increment per day. No filler commits.
 - Day 4: Per-ID statistics: period mean/min/max, jitter, bus load estimate (done Dec 29, 2026)
 - Day 5: CSV report export + tests (done Dec 30, 2026)
 - Day 6: HTML report with ID table and gap highlights (done Dec 31, 2026)
-- Day 7: Sample logs: normal drive, missing message, burst traffic
+- Day 7: Sample logs: normal drive, missing message, burst traffic (done Jan 1, 2027)
 
 ## Week 2: Signals and diagnostics
 - Day 8: Minimal DBC parser for BO_ and SG_ lines
